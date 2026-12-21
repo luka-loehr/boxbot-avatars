@@ -1,0 +1,28 @@
+[package]
+name = "boxbot"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/luka-loehr/boxbot-avatars"
+homepage = "https://boxbot-avatars.lukaloehr.com"
+description = "Zero-dependency animated box avatar engine that turns state and input into 2D display lists."
+publish = false
+
+[lib]
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+# no dependencies, on purpose
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# the tests run the engine through minutes of motion: always optimise them
+[profile.test]
+opt-level = 3
+
+[profile.dev]
+opt-level = 3

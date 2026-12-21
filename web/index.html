@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boxbot - Animated Avatar Engine</title>
+<meta name="description" content="Boxbot is a 74 KB Rust/WASM avatar engine that renders expressive animated box characters via a 2D vector display list on Web, Swift, and C.">
+<meta property="og:title" content="Boxbot - Animated Avatar Engine">
+<meta property="og:description" content="One 74 KB Rust/WASM engine that draws an animated avatar across Web, Swift, and C with deterministic sync.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://boxbot-avatars.lukaloehr.com/">
+<meta property="og:image" content="https://boxbot-avatars.lukaloehr.com/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Boxbot - Animated Avatar Engine">
+<meta name="twitter:description" content="One 74 KB Rust/WASM engine that draws an animated avatar across Web, Swift, and C.">
+<meta name="twitter:image" content="https://boxbot-avatars.lukaloehr.com/og.png">
+<meta name="theme-color" content="#f2541b">
+<link rel="canonical" href="https://boxbot-avatars.lukaloehr.com/">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="preload" href="fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/GeistMono-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="site-header">
+    <div class="brand">
+      <h1>Boxbot</h1>
+      <p>One 74 KB Rust/WASM engine that draws an expressive avatar on Web, Swift, and C.</p>
+    </div>
+    <nav class="site-nav" aria-label="Links">
+      <a href="https://github.com/luka-loehr/boxbot-avatars" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/luka-loehr/boxbot-avatars/blob/main/docs/boxbot.md" target="_blank" rel="noopener">Docs</a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="workbench">
+      <div class="stage-col">
+        <div class="stage" id="stage">
+          <div class="stage-bar">
+            <span class="stage-target" id="stage-target">Boxbot</span>
+            <div class="backs" role="group" aria-label="Stage background">
+              <button type="button" class="small" data-back="" aria-pressed="true">panel</button>
+              <button type="button" class="small" data-back="light" aria-pressed="false">white</button>
+              <button type="button" class="small" data-back="dark" aria-pressed="false">black</button>
+              <button type="button" class="small" data-back="checker" aria-pressed="false">checker</button>
+            </div>
+          </div>
+
+          <div class="stage-canvas-wrap">
+            <div id="main"></div>
+          </div>
+
+          <div class="stage-status">
+            <div class="now" id="now">idle</div>
+            <div class="caption" id="caption"></div>
+          </div>
+
+          <div class="telemetry" aria-label="Live engine telemetry">
+            <div class="metric">
+              <span class="metric-label">ops</span>
+              <span class="metric-val" id="tel-ops">0</span>
+            </div>
+            <div class="metric">
+              <span class="metric-label">step</span>
+              <span class="metric-val" id="tel-step">0 us</span>
+            </div>
+            <div class="metric">
+              <span class="metric-label">wasm</span>
+              <span class="metric-val">74 KB</span>
+            </div>
+            <div class="metric">
+              <span class="metric-label">fps</span>
+              <span class="metric-val" id="tel-fps">60</span>
+            </div>
+          </div>
+
+          <p class="hint">Pointer gaze, click to poke, drag to stroke. Keys: 1-9 states, Space poke, R randomize.</p>
+        </div>
+
+        <div class="code-panel">
+          <div class="code-bar">
+            <div class="tabs" role="tablist" aria-label="Code language">
+              <button type="button" class="small" role="tab" data-lang="js" aria-selected="true">Web JS</button>
+              <button type="button" class="small" role="tab" data-lang="swift" aria-selected="false">SwiftUI</button>
+              <button type="button" class="small" role="tab" data-lang="c" aria-selected="false">C FFI</button>
+            </div>
+            <div class="code-actions">
+              <button type="button" class="small" id="copy-code">Copy</button>
+              <button type="button" class="small" id="export-png">Export PNG</button>
+              <button type="button" class="small" id="toggle-inspector" aria-expanded="false">Inspect Display List</button>
+            </div>
+          </div>
+          <pre class="code-pre"><code id="code-out"></code></pre>
+
+          <div class="inspector" id="inspector" hidden>
+            <div class="inspector-head">
+              <span id="insp-summary">0 ops / 0 floats</span>
+              <span id="insp-timing">step 0 us / draw 0 us</span>
+            </div>
+            <div class="inspector-counts" id="insp-counts"></div>
+            <pre class="inspector-ops"><code id="insp-ops"></code></pre>
+          </div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="control-group">
+          <h2>State <span class="count">11</span></h2>
+          <div class="row" id="states"></div>
+        </div>
+
+        <div class="control-group">
+          <h2>Gesture <span class="count">18</span></h2>
+          <div class="row" id="gestures"></div>
+        </div>
+
+        <div class="control-group">
+          <h2>Color</h2>
+          <div class="row color-row" id="colors"></div>
+        </div>
+
+        <div class="control-group">
+          <h2>Shape <span class="count">5</span></h2>
+          <div class="row" id="shapes"></div>
+        </div>
+
+        <div class="control-group">
+          <h2>Style <span class="count">11</span></h2>
+          <div class="sliders" id="style"></div>
+          <div class="style-foot">
+            <label class="check"><input type="checkbox" id="shadow"> Shadow line under the hat</label>
+            <button type="button" class="small" id="reset">Reset to shape</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <h2>Options</h2>
+          <div class="checks">
+            <label class="check"><input type="checkbox" id="blush"> Blush</label>
+            <label class="check"><input type="checkbox" id="tongue"> Tongue</label>
+            <label class="check"><input type="checkbox" id="level" checked> Level hat</label>
+            <label class="check"><input type="checkbox" id="follow" checked> Eyes follow pointer</label>
+            <label class="check"><input type="checkbox" id="reduced" checked> Reduced motion</label>
+            <label class="check"><input type="checkbox" id="all"> Apply to every bot</label>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <h2>Choreography</h2>
+          <div class="row">
+            <button type="button" class="go" id="task">Play a whole task</button>
+            <button type="button" id="chaos">Interrupt 40x</button>
+            <button type="button" id="randomize">Randomize</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <section class="section" id="sync-section">
+      <div class="section-head">
+        <div>
+          <h2>Deterministic sync</h2>
+          <p class="section-desc">Four independent WASM instances driven by <code>boxbot_sync</code> on one shared clock. Same seed and timestamp produce identical frames across different refresh rates.</p>
+        </div>
+        <div class="sync-readout" id="sync-clock">t = 0.00 s</div>
+      </div>
+
+      <div class="sync-toolbar">
+        <button type="button" class="small" id="sync-toggle" aria-pressed="true">Pause</button>
+        <div class="sync-states" id="sync-states" role="group" aria-label="Sync state"></div>
+        <div class="sync-offsets" role="group" aria-label="Clock offset for instance D">
+          <span class="toolbar-label">D offset</span>
+          <button type="button" class="small" data-offset="0" aria-pressed="true">0 ms</button>
+          <button type="button" class="small" data-offset="250" aria-pressed="false">+250 ms</button>
+          <button type="button" class="small" data-offset="1000" aria-pressed="false">+1000 ms</button>
+          <button type="button" class="small" id="sync-reset">Reset clock</button>
+        </div>
+      </div>
+
+      <div class="sync-grid" id="sync-grid"></div>
+    </section>
+
+    <section class="section" id="fleet-section">
+      <div class="section-head">
+        <div>
+          <h2>Fleet <span class="count">12</span></h2>
+          <p class="section-desc">Twelve distinct Boxbots across all five shapes, colors, and seeds. Click a card to inspect on stage; click or drag any avatar directly to poke or stroke it.</p>
+        </div>
+        <div class="row">
+          <button type="button" class="small" id="fleet-sync">Sync fleet</button>
+          <button type="button" class="small" id="fleet-poke">Poke all</button>
+        </div>
+      </div>
+      <div class="roster" id="roster"></div>
+    </section>
+
+    <section class="section split">
+      <div>
+        <h2>Small sizes</h2>
+        <p class="section-desc">Compact mode centers the box and scales hops for icons, badges, and toolbars.</p>
+        <div class="sizes" id="sizes"></div>
+      </div>
+      <div>
+        <h2>In a chat list</h2>
+        <p class="section-desc">Live 44px compact avatars showing agent status inline.</p>
+        <div class="chat" id="chat"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>Boxbot is drawn live by one 74 KB Rust/WASM engine. MIT License. Made by <a href="https://lukaloehr.com" target="_blank" rel="noopener">Luka Löhr</a>.</p>
+    <div class="footer-links">
+      <a href="https://github.com/luka-loehr/boxbot-avatars" target="_blank" rel="noopener">github.com/luka-loehr/boxbot-avatars</a>
+      <a href="https://lukaloehr.com" target="_blank" rel="noopener">lukaloehr.com</a>
+    </div>
+  </footer>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
