@@ -111,6 +111,9 @@ function paint(ctx, f, n, W) {
   };
   let i = 0;
   let ops = 0;
+  let lastFill = '';
+  let lastStroke = '';
+  let lastLineWidth = -1;
   while (i < n) {
     ops++;
     switch (f[i++]) {
@@ -120,10 +123,35 @@ function paint(ctx, f, n, W) {
       case 4: need(i, 4); ctx.quadraticCurveTo(f[i] * W, f[i + 1] * W, f[i + 2] * W, f[i + 3] * W); i += 4; break;
       case 5: need(i, 6); ctx.bezierCurveTo(f[i] * W, f[i + 1] * W, f[i + 2] * W, f[i + 3] * W, f[i + 4] * W, f[i + 5] * W); i += 6; break;
       case 6: ctx.closePath(); break;
-      case 7: need(i, 4); ctx.fillStyle = color(i); ctx.fill(); i += 4; break;
-      case 8: need(i, 5); ctx.strokeStyle = color(i); ctx.lineWidth = f[i + 4] * W; ctx.stroke(); i += 5; break;
-      case 9: ctx.save(); break;
-      case 10: ctx.restore(); break;
+      case 7: {
+        need(i, 4);
+        const fill = color(i);
+        if (fill !== lastFill) {
+          ctx.fillStyle = fill;
+          lastFill = fill;
+        }
+        ctx.fill();
+        i += 4;
+        break;
+      }
+      case 8: {
+        need(i, 5);
+        const stroke = color(i);
+        if (stroke !== lastStroke) {
+          ctx.strokeStyle = stroke;
+          lastStroke = stroke;
+        }
+        const lw = f[i + 4] * W;
+        if (lw !== lastLineWidth) {
+          ctx.lineWidth = lw;
+          lastLineWidth = lw;
+        }
+        ctx.stroke();
+        i += 5;
+        break;
+      }
+      case 9: ctx.save(); lastFill = ''; lastStroke = ''; lastLineWidth = -1; break;
+      case 10: ctx.restore(); lastFill = ''; lastStroke = ''; lastLineWidth = -1; break;
       case 11: ctx.clip(); break;
       default: throw new Error('BoxBot: bad display list');
     }
@@ -160,6 +188,11 @@ const pointer = { x: 0, y: 0, t: -1e9 };
 let raf = 0;
 let last = 0;
 let wired = false;
+let layoutEpoch = 1;
+
+function bumpLayoutEpoch() {
+  layoutEpoch++;
+}
 
 function tick(now) {
   raf = requestAnimationFrame(tick);
@@ -181,6 +214,8 @@ function wire() {
     },
     { passive: true },
   );
+  window.addEventListener('scroll', bumpLayoutEpoch, { passive: true, capture: true });
+  window.addEventListener('resize', bumpLayoutEpoch, { passive: true });
 }
 
 export class BoxBot {
@@ -242,6 +277,12 @@ export class BoxBot {
     this._lastFloats = 0;
     this._lastStepUs = 0;
     this._lastDrawUs = 0;
+    this._rect = null;
+    this._rectEpoch = -1;
+    this._drawnBuf = null;
+    this._drawnU32 = null;
+    this._drawnLen = 0;
+    this._drawnPw = 0;
 
     this.canvas.style.display = 'block';
     this.canvas.style.touchAction = 'manipulation';
@@ -447,9 +488,11 @@ export class BoxBot {
     if (this.canvas.width !== this._pw || this.canvas.height !== this._pw) {
       this.canvas.width = this._pw;
       this.canvas.height = this._pw;
+      this._drawnLen = 0;
     }
     this.canvas.style.width = `${this.size}px`;
     this.canvas.style.height = `${this.size}px`;
+    this._rectEpoch = -1;
   }
 
   get style() {
@@ -538,12 +581,20 @@ export class BoxBot {
     wasm.boxbot_set_reduced_motion(this._bot, full ? 0 : 1);
   }
 
+  _getRect() {
+    if (this._rectEpoch !== layoutEpoch || !this._rect) {
+      this._rect = this.canvas.getBoundingClientRect();
+      this._rectEpoch = layoutEpoch;
+    }
+    return this._rect;
+  }
+
   _frame(dt) {
     if (this._destroyed || !this._bot || !Number.isFinite(dt)) return;
     this._applyMotion();
     const follow = this.followPointer && performance.now() - pointer.t < 5000;
     if (follow || this._look) {
-      const r = this.canvas.getBoundingClientRect();
+      const r = this._getRect();
       if (r.width > 0) {
         const cx = r.left + r.width / 2;
         const cy = r.top + r.height * 0.58;
@@ -577,7 +628,32 @@ export class BoxBot {
     const len = wasm.boxbot_draw_len(this._bot);
     if (!ptr || len <= 0 || ptr + len * 4 > wasm.memory.buffer.byteLength) return;
     this._lastFloats = len;
+
+    // Skip full Canvas2D clear + path rasterization when the WASM display list bits did not change.
+    const liveU32 = new Uint32Array(wasm.memory.buffer, ptr, len);
+    if (this._drawnPw === this._pw && this._drawnLen === len && this._drawnU32) {
+      let same = true;
+      const prev = this._drawnU32;
+      for (let k = 0; k < len; k++) {
+        if (liveU32[k] !== prev[k]) {
+          same = false;
+          break;
+        }
+      }
+      if (same) {
+        this._lastDrawUs = 0;
+        return;
+      }
+    }
+
     this._lastOps = paint(this.ctx, new Float32Array(wasm.memory.buffer, ptr, len), len, this._pw);
+    if (!this._drawnBuf || this._drawnBuf.length < len) {
+      this._drawnBuf = new Float32Array(len);
+      this._drawnU32 = new Uint32Array(this._drawnBuf.buffer);
+    }
+    this._drawnU32.set(liveU32);
+    this._drawnLen = len;
+    this._drawnPw = this._pw;
     this._lastDrawUs = (performance.now() - t0) * 1000;
   }
 }
